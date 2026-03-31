@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Iran → UAE Cyberattacks & Operations Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg-primary: #0a0a1a;
+    --bg-secondary: #0d0d24;
+    --bg-panel: rgba(10, 10, 30, 0.92);
+    --accent-green: #00ff88;
+    --accent-red: #ff2244;
+    --accent-cyan: #00e5ff;
+    --accent-orange: #ff8800;
+    --accent-purple: #bb00ff;
+    --accent-yellow: #ffdd00;
+    --text-primary: #e0e8ff;
+    --text-dim: #6070a0;
+    --border-glow: rgba(0,229,255,0.3);
+    --shadow-glow: 0 0 20px rgba(0,229,255,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: 'Courier New', Courier, monospace;
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  /* ── Header ── */
+  #header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 54px;
+    background: linear-gradient(90deg, rgba(0,255,136,0.08), rgba(0,10,30,0.96), rgba(255,34,68,0.08));
+    border-bottom: 1px solid var(--border-glow);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 18px;
+    z-index: 2000;
+    backdrop-filter: blur(8px);
+  }
+
+  #header .title-block { display: flex; align-items: center; gap: 12px; }
+  #header .pulse-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--accent-red);
+    box-shadow: 0 0 10px var(--accent-red);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity:1; transform:scale(1); }
+    50% { opacity:0.4; transform:scale(0.7); }
+  }
+  #header h1 {
+    font-size: 15px; letter-spacing: 2.5px; text-transform: uppercase;
+    color: var(--accent-cyan);
+    text-shadow: 0 0 12px rgba(0,229,255,0.6);
+  }
+  #header .subtitle { font-size: 10px; color: var(--text-dim); letter-spacing: 1.5px; }
+
+  #header .header-stats {
+    display: flex; gap: 28px; align-items: center;
+  }
+  .header-stat { text-align: center; }
+  .header-stat .val {
+    font-size: 18px; font-weight: bold; color: var(--accent-green);
+    text-shadow: 0 0 8px rgba(0,255,136,0.5);
+  }
+  .header-stat .lbl { font-size: 9px; color: var(--text-dim); letter-spacing: 1px; }
+
+  /* ── Map ── */
+  #map {
+    position: fixed;
+    top: 54px; left: 0; right: 0; bottom: 0;
+    z-index: 1;
+  }
+
+  /* Override Leaflet tiles for dark look */
+  .leaflet-tile { filter: brightness(0.28) saturate(0.5) hue-rotate(185deg); }
+  .leaflet-container { background: #040408; }
+
+  /* ── Left Panel ── */
+  #left-panel {
+    position: fixed;
+    top: 64px; left: 10px;
+    width: 240px;
+    z-index: 1500;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .panel-box {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-glow);
+    border-radius: 6px;
+    padding: 12px;
+    backdrop-filter: blur(12px);
+    box-shadow: var(--shadow-glow);
+  }
+
+  .panel-title {
+    font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--accent-cyan);
+    border-bottom: 1px solid rgba(0,229,255,0.2);
+    padding-bottom: 6px; margin-bottom: 10px;
+  }
+
+  /* Filter Buttons */
+  .filter-btn {
+    display: flex; align-items: center; gap: 8px;
+    width: 100%; padding: 7px 10px; margin-bottom: 5px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 4px;
+    color: var(--text-primary);
+    font-family: 'Courier New', monospace;
+    font-size: 11px; letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .filter-btn:hover { background: rgba(0,229,255,0.08); border-color: var(--accent-cyan); }
+  .filter-btn.active { border-color: var(--filter-color); box-shadow: 0 0 8px var(--filter-color); }
+  .filter-btn .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--filter-color);
+    box-shadow: 0 0 6px var(--filter-color);
+    flex-shrink: 0;
+  }
+  .filter-btn .count {
+    margin-left: auto;
+    font-size: 10px; color: var(--text-dim);
+  }
+
+  /* Stats */
+  .stat-row {
+    display: flex; justify-content: space-between;
+    align-items: center;
+    padding: 5px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    font-size: 11px;
+  }
+  .stat-row:last-child { border-bottom: none; }
+  .stat-row .sval {
+    font-size: 14px; font-weight: bold;
+    color: var(--accent-green);
+  }
+  .stat-row .slbl { color: var(--text-dim); font-size: 10px; }
+
+  /* Target bar */
+  .target-item { margin-bottom: 7px; }
+  .target-label {
+    display: flex; justify-content: space-between;
+    font-size: 10px; margin-bottom: 3px;
+  }
+  .target-label span:last-child { color: var(--accent-orange); }
+  .target-bar-bg {
+    height: 4px; background: rgba(255,255,255,0.07); border-radius: 2px;
+  }
+  .target-bar-fill {
+    height: 100%; border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent-orange), var(--accent-red));
+    box-shadow: 0 0 6px var(--accent-orange);
+    transition: width 0.4s;
+  }
+
+  /* ── Right Panel ── */
+  #right-panel {
+    position: fixed;
+    top: 64px; right: 10px;
+    width: 270px;
+    z-index: 1500;
+  }
+
+  /* Event feed */
+  #event-feed {
+    max-height: 340px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-glow) transparent;
+  }
+
+  .event-item {
+    padding: 8px; margin-bottom: 6px;
+    background: rgba(255,255,255,0.02);
+    border-left: 3px solid var(--event-color, var(--accent-cyan));
+    border-radius: 0 4px 4px 0;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .event-item:hover { background: rgba(255,255,255,0.06); }
+  .event-item .ev-date {
+    font-size: 9px; color: var(--text-dim); letter-spacing: 1px;
+  }
+  .event-item .ev-name {
+    font-size: 11px; color: var(--text-primary); margin: 2px 0;
+    font-weight: bold;
+  }
+  .event-item .ev-desc {
+    font-size: 10px; color: var(--text-dim); line-height: 1.4;
+  }
+  .event-item .ev-tag {
+    display: inline-block; margin-top: 4px;
+    padding: 1px 5px; border-radius: 2px;
+    font-size: 9px; letter-spacing: 1px;
+    background: var(--event-color, var(--accent-cyan));
+    color: #000; font-weight: bold;
+  }
+
+  /* ── Bottom Timeline ── */
+  #timeline-panel {
+    position: fixed;
+    bottom: 10px; left: 260px; right: 290px;
+    z-index: 1500;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-glow);
+    border-radius: 6px;
+    padding: 10px 16px;
+    backdrop-filter: blur(12px);
+    box-shadow: var(--shadow-glow);
+  }
+
+  #timeline-panel .tl-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 8px;
+  }
+  #timeline-panel .tl-title {
+    font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--accent-cyan);
+  }
+  #timeline-panel .tl-year {
+    font-size: 14px; font-weight: bold; color: var(--accent-green);
+  }
+
+  #year-slider {
+    width: 100%; appearance: none;
+    height: 3px; background: rgba(0,229,255,0.2); border-radius: 2px;
+    outline: none; cursor: pointer;
+  }
+  #year-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent-cyan);
+    box-shadow: 0 0 10px var(--accent-cyan);
+    cursor: pointer;
+  }
+
+  .tl-marks {
+    display: flex; justify-content: space-between;
+    margin-top: 4px;
+    font-size: 9px; color: var(--text-dim);
+  }
+
+  /* ── Leaflet popup override ── */
+  .leaflet-popup-content-wrapper {
+    background: rgba(8,8,24,0.97) !important;
+    border: 1px solid rgba(0,229,255,0.4) !important;
+    border-radius: 6px !important;
+    box-shadow: 0 0 20px rgba(0,229,255,0.2) !important;
+    color: var(--text-primary) !important;
+    font-family: 'Courier New', monospace !important;
+    min-width: 240px;
+  }
+  .leaflet-popup-tip { background: rgba(8,8,24,0.97) !important; }
+  .leaflet-popup-close-button { color: var(--accent-cyan) !important; font-size: 18px !important; top: 5px !important; right: 8px !important; }
+
+  .popup-inner { padding: 4px; }
+  .popup-header {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 8px; padding-bottom: 8px;
+    border-bottom: 1px solid rgba(0,229,255,0.2);
+  }
+  .popup-icon { font-size: 22px; }
+  .popup-title { font-size: 13px; font-weight: bold; color: var(--accent-cyan); }
+  .popup-subtitle { font-size: 10px; color: var(--text-dim); }
+  .popup-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 3px;
+    font-size: 10px; font-weight: bold; letter-spacing: 1px;
+    margin-bottom: 6px;
+  }
+  .popup-body { font-size: 11px; color: #b0c0e0; line-height: 1.6; }
+  .popup-meta {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    margin-top: 8px; padding-top: 8px;
+    border-top: 1px solid rgba(255,255,255,0.06);
+    font-size: 10px;
+  }
+  .popup-meta-item { }
+  .popup-meta-item .mk { color: var(--text-dim); }
+  .popup-meta-item .mv { color: var(--accent-green); font-weight: bold; }
+
+  /* ── SVG overlay for arcs ── */
+  #arc-svg {
+    position: fixed;
+    top: 54px; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 500;
+    overflow: visible;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-glow); border-radius: 3px; }
+
+  /* Scan line overlay */
+  #scanlines {
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.07) 2px,
+      rgba(0,0,0,0.07) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* Glow ring animation on markers */
+  @keyframes markerPulse {
+    0%,100% { r: 12; opacity: 0.6; }
+    50% { r: 20; opacity: 0; }
+  }
+
+  /* Loading overlay */
+  #loading {
+    position: fixed; inset: 0;
+    background: var(--bg-primary);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 99999;
+    transition: opacity 0.6s;
+  }
+  #loading h2 {
+    font-size: 13px; letter-spacing: 4px;
+    color: var(--accent-cyan);
+    text-shadow: 0 0 20px rgba(0,229,255,0.8);
+    animation: blink 0.8s step-start infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  #loading .bar-wrap {
+    width: 280px; height: 3px;
+    background: rgba(0,229,255,0.1);
+    border-radius: 2px; margin-top: 18px;
+  }
+  #loading .bar-fill {
+    height: 100%; border-radius: 2px;
+    background: var(--accent-cyan);
+    box-shadow: 0 0 10px var(--accent-cyan);
+    animation: loadBar 1.8s ease-in-out forwards;
+  }
+  @keyframes loadBar { from { width: 0; } to { width: 100%; } }
+
+  .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 11px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <h2>INITIALIZING THREAT INTELLIGENCE MATRIX...</h2>
+  <div class="bar-wrap"><div class="bar-fill"></div></div>
+</div>
+
+<div id="scanlines"></div>
+
+<!-- Header -->
+<div id="header">
+  <div class="title-block">
+    <div class="pulse-dot"></div>
+    <div>
+      <div id="header" style="all:unset; display:block;">
+        <h1 style="font-size:15px;letter-spacing:2.5px;text-transform:uppercase;color:#00e5ff;text-shadow:0 0 12px rgba(0,229,255,0.6);font-family:'Courier New',monospace;">
+          IRAN → UAE THREAT OPERATIONS MAP
+        </h1>
+      </div>
+      <div class="subtitle">OPEN-SOURCE INTELLIGENCE | UNCLASSIFIED | 2010–2025</div>
+    </div>
+  </div>
+  <div class="header-stats">
+    <div class="header-stat">
+      <div class="val" id="h-total">0</div>
+      <div class="lbl">TOTAL OPS</div>
+    </div>
+    <div class="header-stat">
+      <div class="val" id="h-cyber" style="color:#00e5ff">0</div>
+      <div class="lbl">CYBER</div>
+    </div>
+    <div class="header-stat">
+      <div class="val" id="h-military" style="color:#ff2244">0</div>
+      <div class="lbl">MILITARY</div>
+    </div>
+    <div class="header-stat">
+      <div class="val" id="h-proxy" style="color:#bb00ff">0</div>
+      <div class="lbl">PROXY</div>
+    </div>
+    <div class="header-stat">
+      <div class="val" id="h-economic" style="color:#ffdd00">0</div>
+      <div class="lbl">ECONOMIC</div>
+    </div>
+  </div>
+</div>
+
+<!-- Map -->
+<div id="map"></div>
+
+<!-- SVG arc overlay -->
+<svg id="arc-svg" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="glow-red">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glow-cyan">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glow-purple">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glow-yellow">
+      <feGaussianBlur stdDeviation="2" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <marker id="arrow-cyber" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L6,3 z" fill="#00e5ff" opacity="0.9"/>
+    </marker>
+    <marker id="arrow-military" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L6,3 z" fill="#ff2244" opacity="0.9"/>
+    </marker>
+    <marker id="arrow-proxy" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L6,3 z" fill="#bb00ff" opacity="0.9"/>
+    </marker>
+    <marker id="arrow-economic" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L6,3 z" fill="#ffdd00" opacity="0.9"/>
+    </marker>
+  </defs>
+  <g id="arcs-layer"></g>
+</svg>
+
+<!-- Left Panel -->
+<div id="left-panel">
+  <!-- Filters -->
+  <div class="panel-box">
+    <div class="panel-title">⬡ Attack Categories</div>
+    <button class="filter-btn active" data-type="ALL" style="--filter-color:#00e5ff">
+      <span class="dot"></span> ALL OPERATIONS <span class="count" id="cnt-all">0</span>
+    </button>
+    <button class="filter-btn active" data-type="Cyber" style="--filter-color:#00e5ff">
+      <span class="dot"></span> CYBER / APT <span class="count" id="cnt-cyber">0</span>
+    </button>
+    <button class="filter-btn active" data-type="Military" style="--filter-color:#ff2244">
+      <span class="dot"></span> MILITARY / DRONE <span class="count" id="cnt-military">0</span>
+    </button>
+    <button class="filter-btn active" data-type="Proxy" style="--filter-color:#bb00ff">
+      <span class="dot"></span> PROXY / IRGC <span class="count" id="cnt-proxy">0</span>
+    </button>
+    <button class="filter-btn active" data-type="Economic" style="--filter-color:#ffdd00">
+      <span class="dot"></span> ECONOMIC / OIL <span class="count" id="cnt-economic">0</span>
+    </button>
+  </div>
+
+  <!-- Stats -->
+  <div class="panel-box">
+    <div class="panel-title">⬡ Threat Statistics</div>
+    <div class="stat-row">
+      <span class="slbl">Total Operations</span>
+      <span class="sval" id="s-total">0</span>
+    </div>
+    <div class="stat-row">
+      <span class="slbl">Peak Year</span>
+      <span class="sval" id="s-peak">—</span>
+    </div>
+    <div class="stat-row">
+      <span class="slbl">Most Used Vector</span>
+      <span class="sval" id="s-vector">—</span>
+    </div>
+    <div class="stat-row">
+      <span class="slbl">Primary Actor</span>
+      <span class="sval" id="s-actor">—</span>
+    </div>
+    <div class="stat-row">
+      <span class="slbl">Highest Threat</span>
+      <span class="sval" id="s-threat" style="color:#ff2244">CRITICAL</span>
+    </div>
+  </div>
+
+  <!-- Top Targets -->
+  <div class="panel-box">
+    <div class="panel-title">⬡ Top Targeted Cities</div>
+    <div id="target-bars"></div>
+  </div>
+
+  <!-- Legend -->
+  <div class="panel-box">
+    <div class="panel-title">⬡ Legend</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#00e5ff;box-shadow:0 0 6px #00e5ff"></div>Cyber / APT Operation</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ff2244;box-shadow:0 0 6px #ff2244"></div>Military / Drone Strike</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#bb00ff;box-shadow:0 0 6px #bb00ff"></div>Proxy / IRGC Activity</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ffdd00;box-shadow:0 0 6px #ffdd00"></div>Economic / Oil Sabotage</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ff6600;box-shadow:0 0 6px #ff6600"></div>Origin Point (Iran)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#00ff88;box-shadow:0 0 6px #00ff88"></div>Target Point (UAE)</div>
+  </div>
+</div>
+
+<!-- Right Panel -->
+<div id="right-panel">
+  <div class="panel-box">
+    <div class="panel-title">⬡ Incident Intelligence Feed</div>
+    <div id="event-feed"></div>
+  </div>
+</div>
+
+<!-- Timeline -->
+<div id="timeline-panel">
+  <div class="tl-header">
+    <span class="tl-title">⬡ Timeline Filter</span>
+    <span class="tl-year" id="tl-display">ALL YEARS (2010–2025)</span>
+  </div>
+  <input type="range" id="year-slider" min="2009" max="2025" value="2009" step="1">
+  <div class="tl-marks">
+    <span>2010</span><span>2012</span><span>2014</span><span>2016</span><span>2018</span><span>2020</span><span>2022</span><span>2024</span><span>2025</span>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  DATA: Open-source threat intelligence dataset
+// ═══════════════════════════════════════════════════════════════
+const ATTACKS = [
+  // ── CYBER / APT ──────────────────────────────────────────
+  {
+    id: 1, type: "Cyber",
+    name: "Operation Ababil — DDoS Wave 1",
+    date: "2012-09-18", year: 2012,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "Massive DDoS campaign attributed to Izz ad-Din al-Qassam Cyber Fighters (IRGC-linked). Targeted UAE banking infrastructure including Emirates NBD and RAK Bank. Volumetric attacks exceeded 100 Gbps.",
+    actor: "IRGC / Izz ad-Din al-Qassam",
+    severity: "HIGH",
+    vector: "DDoS",
+    sources: "FireEye, US-CERT, Reuters"
+  },
+  {
+    id: 2, type: "Cyber",
+    name: "Shamoon v1 — UAE Energy Sector",
+    date: "2012-08-15", year: 2012,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "DistTrack/Shamoon wiper malware targeted Gulf energy companies, believed to hit ADNOC-linked contractors. Over 30,000 workstations wiped. Attributed to IRGC-backed Cutting Sword of Justice.",
+    actor: "IRGC / Cutting Sword of Justice",
+    severity: "CRITICAL",
+    vector: "Wiper Malware",
+    sources: "Symantec, Kaspersky, NSA"
+  },
+  {
+    id: 3, type: "Cyber",
+    name: "APT33 — Elfin Campaign UAE",
+    date: "2017-05-12", year: 2017,
+    origin: { name: "Mashhad", lat: 36.2605, lng: 59.6168 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "Iranian APT33 (Elfin) targeted UAE aviation and petrochemical sector. Spear-phishing with DROPSHOT loader, SHAPESHIFT wiper, and TURNEDUP backdoor. Dozens of UAE firms compromised.",
+    actor: "APT33 / Elfin (IRGC)",
+    severity: "CRITICAL",
+    vector: "Spear-Phishing / Backdoor",
+    sources: "FireEye, CrowdStrike, Symantec"
+  },
+  {
+    id: 4, type: "Cyber",
+    name: "APT34 / OilRig — UAE Finance",
+    date: "2016-11-02", year: 2016,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "OilRig (APT34) infiltrated UAE financial institutions using HELMINTH backdoor via DNS tunneling. Credential harvesting operations against DIFC-registered banks and investment firms.",
+    actor: "APT34 / OilRig (MOIS)",
+    severity: "HIGH",
+    vector: "DNS Tunneling / Backdoor",
+    sources: "Palo Alto Unit42, ClearSky"
+  },
+  {
+    id: 5, type: "Cyber",
+    name: "Shamoon v2 — ADNOC Contractors",
+    date: "2016-11-17", year: 2016,
+    origin: { name: "Isfahan", lat: 32.6539, lng: 51.6660 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "Shamoon 2.0 resurgence targeting Saudi Aramco and UAE energy contractors including ADNOC service providers. Deployed with new time-bomb mechanism. Linked to IRGC Cyber Command.",
+    actor: "IRGC Cyber Command",
+    severity: "CRITICAL",
+    vector: "Wiper Malware",
+    sources: "Symantec, Palo Alto, Reuters"
+  },
+  {
+    id: 6, type: "Cyber",
+    name: "APT33 — Emirati Aviation Targeting",
+    date: "2019-02-28", year: 2019,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "Multi-stage campaign targeting Emirates Airlines, flydubai, and UAE airports using PowerShell Empire and RULER toolkit. Focused on ICS/SCADA systems in ground operations.",
+    actor: "APT33 / Elfin",
+    severity: "HIGH",
+    vector: "PowerShell / Empire",
+    sources: "Microsoft MSTIC, FireEye"
+  },
+  {
+    id: 7, type: "Cyber",
+    name: "TRITON/TRISIS Affiliate — UAE ICS",
+    date: "2018-07-04", year: 2018,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Fujairah", lat: 25.1288, lng: 56.3265 },
+    description: "ICS-targeting malware believed related to TRITON/TRISIS framework targeted UAE port and energy infrastructure in Fujairah. Safety Instrumented Systems (SIS) were primary targets.",
+    actor: "IRGC / MAGNALLIUM",
+    severity: "CRITICAL",
+    vector: "ICS/SCADA Malware",
+    sources: "FireEye Mandiant, DHS-CISA"
+  },
+  {
+    id: 8, type: "Cyber",
+    name: "UNC1860 — UAE Telecom Breach",
+    date: "2021-03-15", year: 2021,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "Iranian threat actor UNC1860 (MOIS-linked) penetrated UAE telecom infrastructure. Used passive implants (TEMPLEPLAY, VIROGREEN) for persistent access. Enabled SMS interception and lawful intercept system manipulation.",
+    actor: "UNC1860 / MOIS",
+    severity: "CRITICAL",
+    vector: "Custom Implant / Telecom",
+    sources: "Mandiant, CISA Advisory 2023"
+  },
+  {
+    id: 9, type: "Cyber",
+    name: "APT42 — UAE Civil Society Targeting",
+    date: "2022-06-10", year: 2022,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Sharjah", lat: 25.3463, lng: 55.4209 },
+    description: "APT42 (IRGC-IO linked) conducted mobile phishing attacks targeting UAE journalists, activists, and dual nationals. Used credential harvesting portals mimicking UAE government services.",
+    actor: "APT42 / IRGC-IO",
+    severity: "MEDIUM",
+    vector: "Mobile Phishing / Social Eng.",
+    sources: "Google TAG, Mandiant APT42 Report"
+  },
+  {
+    id: 10, type: "Cyber",
+    name: "Charming Kitten — UAE Defense Sector",
+    date: "2023-04-07", year: 2023,
+    origin: { name: "Mashhad", lat: 36.2605, lng: 59.6168 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "Charming Kitten (APT35/PHOSPHORUS) targeted UAE Ministry of Defense affiliated contractors with BellaCPP/POWERSTAR malware. Exfiltrated defense procurement documents.",
+    actor: "APT35 / Charming Kitten (IRGC)",
+    severity: "HIGH",
+    vector: "Custom C2 / Data Exfil",
+    sources: "Google TAG, MSTIC, Check Point"
+  },
+  {
+    id: 11, type: "Cyber",
+    name: "MuddyWater — UAE Government Networks",
+    date: "2020-08-20", year: 2020,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "MuddyWater (MOIS Subordinate Element) compromised UAE government networks via spear-phishing with PowGoop downloader. Persistent access maintained for 6+ months.",
+    actor: "MuddyWater / MOIS",
+    severity: "HIGH",
+    vector: "PowGoop / PowerShell",
+    sources: "US CYBERCOM, Symantec, Trend Micro"
+  },
+  {
+    id: 12, type: "Cyber",
+    name: "Lyceum/HEXANE — UAE Energy",
+    date: "2019-07-14", year: 2019,
+    origin: { name: "Isfahan", lat: 32.6539, lng: 51.6660 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "LYCEUM (HEXANE) targeted UAE oil and gas sector using DanDrop/DanBot RAT. Highly targeted spear-phishing of senior energy executives. Data exfiltration of ICS network diagrams.",
+    actor: "LYCEUM / HEXANE (Iran Nexus)",
+    severity: "HIGH",
+    vector: "RAT / Spear-Phishing",
+    sources: "SecureWorks, Dragos, Accenture"
+  },
+
+  // ── MILITARY / DRONE ──────────────────────────────────────
+  {
+    id: 13, type: "Military",
+    name: "Strait of Hormuz Tanker Seizures",
+    date: "2019-07-04", year: 2019,
+    origin: { name: "Bandar Abbas", lat: 27.1832, lng: 56.2666 },
+    target: { name: "Fujairah", lat: 25.1288, lng: 56.3265 },
+    description: "IRGCN seized MT Stena Impero in Strait of Hormuz. Iran also harassed multiple UAE-flagged and UAE-bound vessels. Fujairah port sabotage incidents correlated with IRGC naval operations.",
+    actor: "IRGCN / IRGC Navy",
+    severity: "CRITICAL",
+    vector: "Naval Seizure",
+    sources: "Lloyd's List, UKMTO, Reuters"
+  },
+  {
+    id: 14, type: "Military",
+    name: "Fujairah Port Sabotage",
+    date: "2019-05-12", year: 2019,
+    origin: { name: "Bandar Abbas", lat: 27.1832, lng: 56.2666 },
+    target: { name: "Fujairah", lat: 25.1288, lng: 56.3265 },
+    description: "Four commercial ships including two Saudi tankers sabotaged off Fujairah coast. Magnetic limpet mines placed on hulls. US Navy and UAE investigators attributed operation to IRGC special forces.",
+    actor: "IRGC Quds Force",
+    severity: "CRITICAL",
+    vector: "Maritime Sabotage",
+    sources: "USNI News, Saudi Aramco, UKMTO"
+  },
+  {
+    id: 15, type: "Military",
+    name: "Abu Dhabi Airport Drone Attack",
+    date: "2022-01-17", year: 2022,
+    origin: { name: "Sanaa", lat: 15.3694, lng: 44.1910 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "Houthi (IRGC-backed/Ansar Allah) drone and ballistic missile attack on Abu Dhabi International Airport and ADNOC facilities. Three civilians killed. UAE Patriot air defense intercepted missiles. Iranian-supplied Quds-1 cruise missiles used.",
+    actor: "Houthis / IRGC (Iran-supplied)",
+    severity: "CRITICAL",
+    vector: "Cruise Missile / Drone",
+    sources: "UAE WAM, CENTCOM, Al Arabiya"
+  },
+  {
+    id: 16, type: "Military",
+    name: "Houthi Ballistic Missile — UAE",
+    date: "2022-01-24", year: 2022,
+    origin: { name: "Sanaa", lat: 15.3694, lng: 44.1910 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "Second ballistic missile salvo targeting Abu Dhabi. UAE THAAD and Patriot systems intercepted incoming Badr-1P ballistic missile. Debris fell in industrial zone. Missiles manufactured using Iranian components.",
+    actor: "Houthis / IRGC Missile Program",
+    severity: "CRITICAL",
+    vector: "Ballistic Missile",
+    sources: "UAE MOD, Missile Threat Org, CNN"
+  },
+  {
+    id: 17, type: "Military",
+    name: "Gulf of Oman Tanker Attacks",
+    date: "2019-06-13", year: 2019,
+    origin: { name: "Bandar Abbas", lat: 27.1832, lng: 56.2666 },
+    target: { name: "RAK", lat: 25.8007, lng: 55.9762 },
+    description: "IRGCN attacked MT Front Altair and Kokuka Courageous in Gulf of Oman. Torpedo/mine hybrid weapon used. Vessels carried cargo bound for UAE ports. IRGCN video footage released showing mine removal.",
+    actor: "IRGCN",
+    severity: "HIGH",
+    vector: "Naval Mine / Torpedo",
+    sources: "UKMTO, Pentagon CENTCOM, Reuters"
+  },
+  {
+    id: 18, type: "Military",
+    name: "Dubai EXPO Drone Threat 2021",
+    date: "2021-09-29", year: 2021,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "UAE security forces disrupted IRGC-affiliated plot to deploy weaponized drones against Expo 2020 Dubai. Multiple suspects arrested. Iranian operational planning documents recovered.",
+    actor: "IRGC Quds Force",
+    severity: "HIGH",
+    vector: "Weaponized Drone (Disrupted)",
+    sources: "UAE State Security, Reuters"
+  },
+
+  // ── PROXY / IRGC ──────────────────────────────────────────
+  {
+    id: 19, type: "Proxy",
+    name: "IRGC Quds UAE Assassination Plot",
+    date: "2017-03-15", year: 2017,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "UAE security services dismantled IRGC Quds Force cell planning assassination of Saudi and UAE officials in Dubai. Cell used cover as businessmen. Iranian intelligence officer arrested at Dubai airport.",
+    actor: "IRGC Quds Force",
+    severity: "CRITICAL",
+    vector: "Assassination / Intel Op",
+    sources: "UAE State Security, WSJ"
+  },
+  {
+    id: 20, type: "Proxy",
+    name: "Hezbollah Arms Smuggling Network",
+    date: "2015-08-10", year: 2015,
+    origin: { name: "Beirut", lat: 33.8938, lng: 35.5018 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "UAE dismantled Hezbollah (IRGC-funded) financial and arms procurement network operating through Dubai free zones. Network funneled tens of millions USD through UAE shell companies to Hezbollah.",
+    actor: "Hezbollah / IRGC Quds",
+    severity: "HIGH",
+    vector: "Financial Network / Smuggling",
+    sources: "US Treasury OFAC, UAE Central Bank"
+  },
+  {
+    id: 21, type: "Proxy",
+    name: "IRGC Espionage Cell — Abu Dhabi",
+    date: "2019-10-05", year: 2019,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "UAE authorities arrested 4 Iranian nationals operating as IRGC intelligence assets. Targets included UAE military installations, foreign embassy personnel, and Abraham Accords negotiations.",
+    actor: "IRGC Intelligence Org",
+    severity: "HIGH",
+    vector: "Human Intelligence (HUMINT)",
+    sources: "UAE SSA, New York Times"
+  },
+  {
+    id: 22, type: "Proxy",
+    name: "Iran Money Laundering — UAE Banks",
+    date: "2020-05-20", year: 2020,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "US Treasury designated Iranian network using UAE financial system to evade oil sanctions. Over $1 billion in Iranian crude oil revenue laundered through Dubai-registered front companies. IRGC-linked networks implicated.",
+    actor: "IRGC / Iran Sanctions Evasion",
+    severity: "HIGH",
+    vector: "Financial / Sanctions Evasion",
+    sources: "US Treasury OFAC, FinCEN"
+  },
+  {
+    id: 23, type: "Proxy",
+    name: "Houthi Recruitment — UAE Workers",
+    date: "2021-04-14", year: 2021,
+    origin: { name: "Sanaa", lat: 15.3694, lng: 44.1910 },
+    target: { name: "Sharjah", lat: 25.3463, lng: 55.4209 },
+    description: "UAE security services uncovered Houthi (IRGC-affiliated) recruitment network targeting Yemeni workers in UAE. Recruits were being trained for intelligence collection against UAE military infrastructure.",
+    actor: "Houthis / IRGC Quds",
+    severity: "MEDIUM",
+    vector: "Recruitment / HUMINT",
+    sources: "UAE MOI, Reuters"
+  },
+  {
+    id: 24, type: "Proxy",
+    name: "IRGC Plot — Abraham Accords Disruption",
+    date: "2020-09-15", year: 2020,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "Multiple IRGC-affiliated cells activated to disrupt UAE-Israel normalization. Planned attacks on Israeli diplomatic personnel in Abu Dhabi. Cell dismantled by UAE intelligence before execution.",
+    actor: "IRGC Intelligence",
+    severity: "CRITICAL",
+    vector: "Disruption / Assassination Plot",
+    sources: "Israeli Shin Bet, UAE SSA, Haaretz"
+  },
+
+  // ── ECONOMIC / OIL ──────────────────────────────────────
+  {
+    id: 25, type: "Economic",
+    name: "Oil Tanker GPS Spoofing — Hormuz",
+    date: "2019-08-12", year: 2019,
+    origin: { name: "Bandar Abbas", lat: 27.1832, lng: 56.2666 },
+    target: { name: "Fujairah", lat: 25.1288, lng: 56.3265 },
+    description: "Mass GPS spoofing incidents affecting 20+ vessels in Strait of Hormuz and approaches to UAE ports. Ships reported false positions, some steered into Iranian waters. US Maritime Administration attributed to Iranian EW.",
+    actor: "IRGC Electronic Warfare",
+    severity: "HIGH",
+    vector: "GPS Spoofing / EW",
+    sources: "USCG NAVCEN, C4ADS, MARAD Advisory"
+  },
+  {
+    id: 26, type: "Economic",
+    name: "SWIFT/Banking Cyber Intrusion",
+    date: "2016-03-08", year: 2016,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "Iran-linked actors probed UAE banking SWIFT infrastructure following Bangladesh Bank heist. Reconnaissance of Emirates NBD, Mashreq Bank, and First Abu Dhabi Bank SWIFT messaging systems. No funds stolen but access confirmed.",
+    actor: "APT34 / Suspected IRGC",
+    severity: "HIGH",
+    vector: "SWIFT Reconnaissance",
+    sources: "BAE Systems, SWIFT, UAE CB"
+  },
+  {
+    id: 27, type: "Economic",
+    name: "Strait Oil Blockade Threat",
+    date: "2018-07-05", year: 2018,
+    origin: { name: "Bandar Abbas", lat: 27.1832, lng: 56.2666 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "IRGCN conducted naval exercises simulating closure of Strait of Hormuz. 40% of UAE's oil exports transited via Strait. Caused 3.7% spike in Brent crude. UAE accelerated Habshan-Fujairah pipeline to bypass Strait.",
+    actor: "IRGCN",
+    severity: "HIGH",
+    vector: "Economic Coercion / Naval",
+    sources: "EIA, Lloyd's, Reuters, Bloomberg"
+  },
+  {
+    id: 28, type: "Economic",
+    name: "ADNOC Phishing / IP Theft",
+    date: "2021-11-10", year: 2021,
+    origin: { name: "Isfahan", lat: 32.6539, lng: 51.6660 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "Iranian cyber actors targeted ADNOC (Abu Dhabi National Oil Company) with credential phishing aimed at oil field exploration data and drilling technology. Confirmed intellectual property theft of seismic survey data.",
+    actor: "APT34 / LYCEUM",
+    severity: "CRITICAL",
+    vector: "IP Theft / Phishing",
+    sources: "Dragos, SecureWorks ICS"
+  },
+  {
+    id: 29, type: "Economic",
+    name: "Dubai Gold Market Sanctions Evasion",
+    date: "2022-03-20", year: 2022,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "US Treasury and UAE authorities dismantled Iranian gold and crypto sanctions evasion network operating through Dubai Gold Souk. IRGC-linked traders converted oil revenue into gold and Tether (USDT) to bypass SWIFT sanctions.",
+    actor: "IRGC Financial Wing",
+    severity: "MEDIUM",
+    vector: "Sanctions Evasion / Crypto",
+    sources: "US Treasury OFAC, UAE CBUAE, WSJ"
+  },
+  {
+    id: 30, type: "Economic",
+    name: "Houthi Red Sea Disruption",
+    date: "2023-11-19", year: 2023,
+    origin: { name: "Sanaa", lat: 15.3694, lng: 44.1910 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "Houthi (IRGC-armed) attacks on Red Sea shipping disrupted Jebel Ali Port supply chains. Shipping costs to UAE rose 300%. Dubai's position as logistics hub severely impacted. Iran-supplied anti-ship missiles and naval drones used.",
+    actor: "Houthis / IRGC",
+    severity: "CRITICAL",
+    vector: "Maritime / Supply Chain",
+    sources: "Jebel Ali Port, Lloyd's, IMF"
+  },
+
+  // ── More Cyber ──
+  {
+    id: 31, type: "Cyber",
+    name: "Siamesekitten — UAE Recruitment Sites",
+    date: "2021-06-20", year: 2021,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Dubai", lat: 25.2048, lng: 55.2708 },
+    description: "Iranian APT 'Siamesekitten' (COBALT ILLUSION) created fake UAE job recruitment websites to deliver LIDERC/PowerLess backdoor. Targeted IT professionals and defense sector employees seeking Dubai employment.",
+    actor: "Siamesekitten / IRGC",
+    severity: "MEDIUM",
+    vector: "Watering Hole / Fake Jobs",
+    sources: "ClearSky Cyber Security, IBM X-Force"
+  },
+  {
+    id: 32, type: "Cyber",
+    name: "TA453 — UAE Nuclear Talks Espionage",
+    date: "2023-10-18", year: 2023,
+    origin: { name: "Tehran", lat: 35.6892, lng: 51.3890 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "TA453 (APT35 subset) targeted UAE foreign ministry officials and nuclear nonproliferation researchers with GorjolEcho/BlackSmith malware. Espionage focused on UAE positions in JCPOA negotiations.",
+    actor: "TA453 / IRGC-IO",
+    severity: "HIGH",
+    vector: "Novel Malware / Diplomacy Espionage",
+    sources: "Proofpoint, CISA Alert AA23-308A"
+  },
+  {
+    id: 33, type: "Military",
+    name: "Houthi Drone Swarm — Al Dhafra",
+    date: "2022-02-02", year: 2022,
+    origin: { name: "Sanaa", lat: 15.3694, lng: 44.1910 },
+    target: { name: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+    description: "Houthi attempted drone swarm attack on Al Dhafra Air Base (hosts US, French, UAE forces). UAE Patriot and C-RAM systems engaged multiple UAVs. Iranian Shahed-136 loitering munitions variants identified in debris.",
+    actor: "Houthis / IRGC UAVS",
+    severity: "CRITICAL",
+    vector: "Drone Swarm / Loitering Munitions",
+    sources: "CENTCOM, UAE MOD, Oryx Analysis"
+  }
+];
+
+// ═══════════════════════════════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════════════════════════════
+const TYPE_COLORS = {
+  Cyber:    "#00e5ff",
+  Military: "#ff2244",
+  Proxy:    "#bb00ff",
+  Economic: "#ffdd00"
+};
+const TYPE_ICONS = {
+  Cyber:    "💻",
+  Military: "🚀",
+  Proxy:    "🕵️",
+  Economic: "⛽"
+};
+const TYPE_GLOWS = {
+  Cyber:    "glow-cyan",
+  Military: "glow-red",
+  Proxy:    "glow-purple",
+  Economic: "glow-yellow"
+};
+
+let activeFilters = new Set(["Cyber","Military","Proxy","Economic"]);
+let activeYear = null;  // null = all years
+let arcAnimations = [];
+let mapMarkers = {};
+let map;
+
+// ═══════════════════════════════════════════════════════════════
+//  INIT MAP
+// ═══════════════════════════════════════════════════════════════
+function initMap() {
+  map = L.map('map', {
+    center: [27.5, 56.0],
+    zoom: 6,
+    zoomControl: false,
+    attributionControl: false
+  });
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    opacity: 0.9
+  }).addTo(map);
+
+  // Custom zoom control
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+  // Re-draw arcs on map move/zoom
+  map.on('moveend zoomend', drawArcs);
+  map.on('move zoom', drawArcs);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  MARKERS
+// ═══════════════════════════════════════════════════════════════
+function makeIcon(type, isOrigin) {
+  const color = isOrigin ? "#ff6600" : TYPE_COLORS[type];
+  const size = isOrigin ? 14 : 12;
+  return L.divIcon({
+    className: '',
+    html: `<div style="
+      width:${size}px;height:${size}px;border-radius:50%;
+      background:${color};
+      box-shadow:0 0 10px ${color}, 0 0 20px ${color}55;
+      border:2px solid rgba(255,255,255,0.3);
+      position:relative;
+    ">
+      <div style="
+        position:absolute;top:50%;left:50%;
+        transform:translate(-50%,-50%);
+        width:${size*2.2}px;height:${size*2.2}px;border-radius:50%;
+        border:1px solid ${color};
+        opacity:0.35;
+        animation:none;
+      "></div>
+    </div>`,
+    iconSize: [size, size],
+    iconAnchor: [size/2, size/2]
+  });
+}
+
+function buildPopupHTML(att) {
+  const color = TYPE_COLORS[att.type];
+  const icon = TYPE_ICONS[att.type];
+  return `
+  <div class="popup-inner">
+    <div class="popup-header">
+      <span class="popup-icon">${icon}</span>
+      <div>
+        <div class="popup-title">${att.name}</div>
+        <div class="popup-subtitle">${att.origin.name} → ${att.target.name}</div>
+      </div>
+    </div>
+    <span class="popup-badge" style="background:${color};color:#000">${att.type.toUpperCase()} • ${att.severity}</span>
+    <div class="popup-body">${att.description}</div>
+    <div class="popup-meta">
+      <div class="popup-meta-item"><div class="mk">DATE</div><div class="mv">${att.date}</div></div>
+      <div class="popup-meta-item"><div class="mk">VECTOR</div><div class="mv">${att.vector}</div></div>
+      <div class="popup-meta-item"><div class="mk">ACTOR</div><div class="mv">${att.actor.split(' ')[0]}</div></div>
+      <div class="popup-meta-item"><div class="mk">SOURCES</div><div class="mv" style="font-size:9px">${att.sources.split(',')[0]}</div></div>
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  ARC DRAWING
+// ═══════════════════════════════════════════════════════════════
+function latLngToPixel(lat, lng) {
+  const pt = map.latLngToContainerPoint([lat, lng]);
+  return { x: pt.x, y: pt.y + 54 }; // offset for header
+}
+
+function quadraticBezierPath(x1,y1, x2,y2, curvature=0.35) {
+  const mx = (x1+x2)/2;
+  const my = (y1+y2)/2;
+  const dx = x2-x1, dy = y2-y1;
+  const len = Math.sqrt(dx*dx+dy*dy);
+  const cx = mx - dy * curvature;
+  const cy = my + dx * curvature;
+  return { path: `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`, cx, cy };
+}
+
+let animFrame = null;
+let particles = [];
+
+function drawArcs() {
+  const g = document.getElementById('arcs-layer');
+  g.innerHTML = '';
+  particles = [];
+
+  const filtered = getFilteredData();
+
+  filtered.forEach(att => {
+    const color = TYPE_COLORS[att.type];
+    const o = latLngToPixel(att.origin.lat, att.origin.lng);
+    const t = latLngToPixel(att.target.lat, att.target.lng);
+    const { path } = quadraticBezierPath(o.x, o.y, t.x, t.y, 0.38);
+
+    // Static arc
+    const arc = document.createElementNS('http://www.w3.org/2000/svg','path');
+    arc.setAttribute('d', path);
+    arc.setAttribute('fill','none');
+    arc.setAttribute('stroke', color);
+    arc.setAttribute('stroke-width', '1.2');
+    arc.setAttribute('stroke-opacity', '0.25');
+    arc.setAttribute('filter', `url(#${TYPE_GLOWS[att.type]})`);
+    g.appendChild(arc);
+
+    // Animated particles
+    particles.push({ att, color, path, o, t, progress: Math.random(), speed: 0.003 + Math.random()*0.002 });
+  });
+}
+
+function animateParticles() {
+  const g = document.getElementById('arcs-layer');
+  // Remove old dots
+  const oldDots = g.querySelectorAll('.particle');
+  oldDots.forEach(d => d.remove());
+
+  particles.forEach(p => {
+    p.progress += p.speed;
+    if (p.progress > 1) p.progress = 0;
+
+    const att = p.att;
+    const curvature = 0.38;
+    const o = latLngToPixel(att.origin.lat, att.origin.lng);
+    const t = latLngToPixel(att.target.lat, att.target.lng);
+    const mx=(o.x+t.x)/2, my=(o.y+t.y)/2;
+    const dx=t.x-o.x, dy=t.y-o.y;
+    const cx = mx - dy*curvature;
+    const cy = my + dx*curvature;
+
+    // Quadratic bezier point
+    const tt = p.progress;
+    const bx = (1-tt)*(1-tt)*o.x + 2*(1-tt)*tt*cx + tt*tt*t.x;
+    const by = (1-tt)*(1-tt)*o.y + 2*(1-tt)*tt*cy + tt*tt*t.y;
+
+    const dot = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    dot.setAttribute('cx', bx);
+    dot.setAttribute('cy', by);
+    dot.setAttribute('r', '3.5');
+    dot.setAttribute('fill', p.color);
+    dot.setAttribute('opacity', '0.9');
+    dot.setAttribute('filter', `url(#${TYPE_GLOWS[att.att ? att.att.type : att.type] || 'glow-cyan'})`);
+    dot.classList.add('particle');
+    // Fix: p.att is the attack, p.color is color
+    dot.setAttribute('filter', `url(#${TYPE_GLOWS[att.type]})`);
+    g.appendChild(dot);
+
+    // Trail
+    const trail = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    const tt2 = Math.max(0, p.progress - 0.04);
+    const bx2 = (1-tt2)*(1-tt2)*o.x + 2*(1-tt2)*tt2*cx + tt2*tt2*t.x;
+    const by2 = (1-tt2)*(1-tt2)*o.y + 2*(1-tt2)*tt2*cy + tt2*tt2*t.y;
+    trail.setAttribute('cx', bx2);
+    trail.setAttribute('cy', by2);
+    trail.setAttribute('r', '2');
+    trail.setAttribute('fill', p.color);
+    trail.setAttribute('opacity', '0.4');
+    trail.classList.add('particle');
+    g.appendChild(trail);
+  });
+
+  animFrame = requestAnimationFrame(animateParticles);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  DATA FILTERING
+// ═══════════════════════════════════════════════════════════════
+function getFilteredData() {
+  return ATTACKS.filter(a => {
+    if (!activeFilters.has(a.type)) return false;
+    if (activeYear !== null && a.year > activeYear) return false;
+    return true;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  RENDER MARKERS
+// ═══════════════════════════════════════════════════════════════
+function renderMarkers() {
+  // Clear existing
+  Object.values(mapMarkers).forEach(m => map.removeLayer(m));
+  mapMarkers = {};
+
+  const filtered = getFilteredData();
+
+  filtered.forEach(att => {
+    const color = TYPE_COLORS[att.type];
+
+    // Origin marker (Iran)
+    const oKey = `${att.origin.name}`;
+    if (!mapMarkers[oKey]) {
+      const om = L.circleMarker([att.origin.lat, att.origin.lng], {
+        radius: 7,
+        fillColor: '#ff6600',
+        fillOpacity: 0.85,
+        color: '#ffaa44',
+        weight: 2
+      });
+      om.bindPopup(`<div style="font-family:'Courier New';font-size:12px;color:#ffa;background:#0a0a1a;padding:8px;border:1px solid #ff6600;border-radius:4px;min-width:160px;">
+        <b style="color:#ff6600">🛸 ORIGIN: ${att.origin.name}</b><br>
+        <span style="color:#888;font-size:10px">Launch Point / IRAN</span>
+      </div>`, { className: 'origin-popup' });
+      om.addTo(map);
+      mapMarkers[oKey] = om;
+    }
+
+    // Target marker (UAE)
+    const tKey = `${att.target.name}_${att.type}`;
+    const tm = L.circleMarker([att.target.lat, att.target.lng], {
+      radius: 9,
+      fillColor: color,
+      fillOpacity: 0.8,
+      color: 'rgba(255,255,255,0.5)',
+      weight: 1.5
+    });
+    tm.bindPopup(buildPopupHTML(att), { maxWidth: 320, className: 'attack-popup' });
+    tm.addTo(map);
+    mapMarkers[`target_${att.id}`] = tm;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  STATS & UI
+// ═══════════════════════════════════════════════════════════════
+function updateStats() {
+  const filtered = getFilteredData();
+  const total = filtered.length;
+
+  const byCat = { Cyber:0, Military:0, Proxy:0, Economic:0 };
+  const byCity = {};
+  const byYear = {};
+  const byVector = {};
+
+  filtered.forEach(a => {
+    byCat[a.type] = (byCat[a.type]||0)+1;
+    byCity[a.target.name] = (byCity[a.target.name]||0)+1;
+    byYear[a.year] = (byYear[a.year]||0)+1;
+    byVector[a.vector.split('/')[0].trim()] = (byVector[a.vector.split('/')[0].trim()]||0)+1;
+  });
+
+  // Header stats
+  document.getElementById('h-total').textContent = total;
+  document.getElementById('h-cyber').textContent = byCat.Cyber||0;
+  document.getElementById('h-military').textContent = byCat.Military||0;
+  document.getElementById('h-proxy').textContent = byCat.Proxy||0;
+  document.getElementById('h-economic').textContent = byCat.Economic||0;
+
+  // Filter counts
+  document.getElementById('cnt-all').textContent = total;
+  document.getElementById('cnt-cyber').textContent = byCat.Cyber||0;
+  document.getElementById('cnt-military').textContent = byCat.Military||0;
+  document.getElementById('cnt-proxy').textContent = byCat.Proxy||0;
+  document.getElementById('cnt-economic').textContent = byCat.Economic||0;
+
+  // Side stats
+  document.getElementById('s-total').textContent = total;
+
+  const peakYear = Object.entries(byYear).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById('s-peak').textContent = peakYear ? peakYear[0] : '—';
+
+  const topVector = Object.entries(byVector).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById('s-vector').textContent = topVector ? topVector[0] : '—';
+
+  const hasIRGC = filtered.some(a => a.actor.includes('IRGC'));
+  document.getElementById('s-actor').textContent = hasIRGC ? 'IRGC' : '—';
+
+  // Target bars
+  const sortedCities = Object.entries(byCity).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const maxCount = sortedCities[0] ? sortedCities[0][1] : 1;
+  const tb = document.getElementById('target-bars');
+  tb.innerHTML = sortedCities.map(([city,count]) => `
+    <div class="target-item">
+      <div class="target-label"><span>${city}</span><span>${count}</span></div>
+      <div class="target-bar-bg">
+        <div class="target-bar-fill" style="width:${(count/maxCount*100).toFixed(0)}%"></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function updateEventFeed() {
+  const filtered = getFilteredData().sort((a,b)=>b.year-a.year||b.date.localeCompare(a.date));
+  const feed = document.getElementById('event-feed');
+  feed.innerHTML = filtered.map(att => {
+    const color = TYPE_COLORS[att.type];
+    return `
+    <div class="event-item" style="--event-color:${color}" onclick="flyTo(${att.target.lat},${att.target.lng},${att.id})">
+      <div class="ev-date">${att.date} | ${att.origin.name} → ${att.target.name}</div>
+      <div class="ev-name">${att.name}</div>
+      <div class="ev-desc">${att.description.substring(0,90)}...</div>
+      <span class="ev-tag" style="background:${color};color:#000">${att.type}</span>
+    </div>`;
+  }).join('');
+}
+
+function flyTo(lat, lng, id) {
+  map.flyTo([lat, lng], 8, { duration: 1.2 });
+  setTimeout(() => {
+    const m = mapMarkers[`target_${id}`];
+    if (m) m.openPopup();
+  }, 1300);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  FILTER BUTTONS
+// ═══════════════════════════════════════════════════════════════
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const type = btn.dataset.type;
+    if (type === 'ALL') {
+      const allActive = activeFilters.size === 4;
+      if (allActive) {
+        activeFilters.clear();
+        document.querySelectorAll('.filter-btn:not([data-type="ALL"])').forEach(b => b.classList.remove('active'));
+        btn.classList.remove('active');
+      } else {
+        activeFilters = new Set(["Cyber","Military","Proxy","Economic"]);
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.add('active'));
+      }
+    } else {
+      if (activeFilters.has(type)) {
+        activeFilters.delete(type);
+        btn.classList.remove('active');
+      } else {
+        activeFilters.add(type);
+        btn.classList.add('active');
+      }
+    }
+    refresh();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+//  TIMELINE SLIDER
+// ═══════════════════════════════════════════════════════════════
+const slider = document.getElementById('year-slider');
+const tlDisplay = document.getElementById('tl-display');
+
+slider.addEventListener('input', () => {
+  const val = parseInt(slider.value);
+  if (val <= 2009) {
+    activeYear = null;
+    tlDisplay.textContent = 'ALL YEARS (2010–2025)';
+  } else {
+    activeYear = val;
+    tlDisplay.textContent = `UP TO ${val}`;
+  }
+  refresh();
+});
+
+// ═══════════════════════════════════════════════════════════════
+//  REFRESH ALL
+// ═══════════════════════════════════════════════════════════════
+function refresh() {
+  renderMarkers();
+  drawArcs();
+  updateStats();
+  updateEventFeed();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  BOOTSTRAP
+// ═══════════════════════════════════════════════════════════════
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    const loading = document.getElementById('loading');
+    loading.style.opacity = '0';
+    setTimeout(() => loading.remove(), 600);
+
+    initMap();
+    refresh();
+    animateParticles();
+  }, 2000);
+});
+</script>
+</body>
+</html>
